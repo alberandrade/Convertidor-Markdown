@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Convertidor Markdown</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3250;
+      --accent: #6c63ff;
+      --accent-hover: #5a52e0;
+      --success: #22c55e;
+      --error: #ef4444;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --radius: 12px;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 1.5rem 2rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      background: var(--surface);
+    }
+
+    header svg { flex-shrink: 0; }
+
+    header h1 { font-size: 1.4rem; font-weight: 700; }
+    header p { font-size: 0.85rem; color: var(--muted); }
+
+    .container {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      max-width: 100%;
+    }
+
+    .panel {
+      padding: 1.5rem 2rem;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      overflow-y: auto;
+    }
+
+    .panel:last-child { border-right: none; }
+
+    .panel-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 0.5rem; }
+
+    .tab-btn {
+      padding: 0.45rem 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: all 0.15s;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Drop zone */
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 2.5rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(108,99,255,0.07);
+    }
+
+    #drop-zone svg { margin-bottom: 0.75rem; opacity: 0.5; }
+    #drop-zone p { color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+    #drop-zone strong { color: var(--text); }
+
+    #file-input { display: none; }
+
+    /* File list */
+    #file-list { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.65rem 0.9rem;
+      background: var(--surface2);
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .file-item .file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-item .file-size { color: var(--muted); flex-shrink: 0; }
+
+    .remove-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 2px;
+      border-radius: 4px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .remove-btn:hover { color: var(--error); }
+
+    /* Batch section */
+    #batch-section { display: none; flex-direction: column; gap: 1rem; }
+
+    .input-group { display: flex; flex-direction: column; gap: 0.4rem; }
+    .input-group label { font-size: 0.85rem; color: var(--muted); }
+
+    input[type="text"], input[type="number"] {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 0.6rem 0.9rem;
+      font-size: 0.9rem;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus, input[type="number"]:focus { border-color: var(--accent); }
+
+    /* Buttons */
+    .btn {
+      padding: 0.7rem 1.5rem;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover { filter: brightness(1.1); }
+
+    /* Status */
+    #status {
+      display: none;
+      padding: 0.7rem 1rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    #status.success { background: rgba(34,197,94,0.12); color: var(--success); display: flex; }
+    #status.error { background: rgba(239,68,68,0.12); color: var(--error); display: flex; }
+
+    /* Loading spinner */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Preview panel */
+    #preview-wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      flex: 1;
+    }
+
+    #preview-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    #preview-toolbar .label { flex: 1; font-size: 0.88rem; color: var(--muted); }
+
+    .view-toggle {
+      display: flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .view-btn {
+      padding: 0.35rem 0.75rem;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.82rem;
+      transition: all 0.15s;
+    }
+    .view-btn.active { background: var(--accent); color: #fff; }
+
+    #preview-area {
+      flex: 1;
+      min-height: 400px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: auto;
+      position: relative;
+    }
+
+    #raw-view {
+      width: 100%;
+      height: 100%;
+      min-height: 400px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: 'Consolas', 'Fira Code', monospace;
+      font-size: 0.85rem;
+      padding: 1rem;
+      resize: none;
+      outline: none;
+      line-height: 1.6;
+    }
+
+    #rendered-view {
+      display: none;
+      padding: 1.5rem;
+      line-height: 1.75;
+      font-size: 0.95rem;
+    }
+
+    #rendered-view h1,h2,h3,h4,h5,h6 { margin: 1.2em 0 0.5em; color: #fff; }
+    #rendered-view h1 { font-size: 1.6em; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+    #rendered-view h2 { font-size: 1.3em; }
+    #rendered-view p { margin-bottom: 0.9em; }
+    #rendered-view code { background: var(--surface); padding: 0.15em 0.4em; border-radius: 4px; font-family: monospace; font-size: 0.88em; color: #a78bfa; }
+    #rendered-view pre { background: var(--surface); padding: 1rem; border-radius: 8px; overflow-x: auto; margin-bottom: 1em; }
+    #rendered-view pre code { background: none; padding: 0; color: var(--text); }
+    #rendered-view ul, #rendered-view ol { padding-left: 1.5em; margin-bottom: 0.9em; }
+    #rendered-view li { margin-bottom: 0.3em; }
+    #rendered-view blockquote { border-left: 3px solid var(--accent); padding-left: 1em; color: var(--muted); margin-bottom: 0.9em; }
+    #rendered-view table { border-collapse: collapse; width: 100%; margin-bottom: 1em; }
+    #rendered-view th, #rendered-view td { border: 1px solid var(--border); padding: 0.5em 0.75em; text-align: left; }
+    #rendered-view th { background: var(--surface); }
+    #rendered-view hr { border: none; border-top: 1px solid var(--border); margin: 1.5em 0; }
+    #rendered-view a { color: var(--accent); }
+
+    .empty-state {
+      position: absolute; inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    /* Batch results */
+    #batch-results { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    .result-item {
+      padding: 0.65rem 0.9rem;
+      background: var(--surface2);
+      border-radius: 8px;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .result-item .ri-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .badge { padding: 0.2em 0.55em; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .badge-ok { background: rgba(34,197,94,0.15); color: var(--success); }
+    .badge-err { background: rgba(239,68,68,0.15); color: var(--error); }
+
+    /* Progress bar */
+    #progress-bar-wrap { display: none; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    #progress-bar { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s; }
+
+    @media (max-width: 768px) {
+      .container { grid-template-columns: 1fr; }
+      .panel { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+    <rect width="36" height="36" rx="10" fill="#6c63ff"/>
+    <path d="M8 26V10l6 8 4-5 4 5 6-8v16" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div>
+    <h1>Convertidor Markdown</h1>
+    <p>Convierte PDF, Word, Excel, HTML y más a Markdown usando MarkItDown</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- LEFT PANEL: Input -->
+  <div class="panel">
+    <div class="panel-title">Entrada</div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('single')">Archivo único</button>
+      <button class="tab-btn" onclick="switchTab('batch')">Batch (carpeta)</button>
+    </div>
+
+    <!-- Single file -->
+    <div id="single-section">
+      <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <input type="file" id="file-input" multiple />
+        <svg width="48" height="48" fill="none" viewBox="0 0 48 48">
+          <path d="M24 32V16m0 0l-6 6m6-6l6 6" stroke="#6c63ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M8 36c0 2.2 1.8 4 4 4h24c2.2 0 4-1.8 4-4" stroke="#6c63ff" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        <p><strong>Arrastra archivos aquí</strong><br/>o haz clic para seleccionar<br/><span style="font-size:0.8rem">PDF, DOCX, XLSX, PPTX, HTML, CSV, imágenes y más</span></p>
+      </div>
+
+      <div id="file-list"></div>
+
+      <div id="progress-bar-wrap"><div id="progress-bar" style="width:0%"></div></div>
+
+      <div id="status"></div>
+
+      <button class="btn btn-primary" id="convert-btn" disabled onclick="convertFiles()">
+        <svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 8h12M10 4l4 4-4 4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Convertir
+      </button>
+    </div>
+
+    <!-- Batch -->
+    <div id="batch-section">
+      <div class="input-group">
+        <label>Ruta de la carpeta</label>
+        <input type="text" id="batch-folder" placeholder="/Users/tu-usuario/Documentos/archivos" />
+      </div>
+
+      <div id="status-batch"></div>
+
+      <button class="btn btn-primary" onclick="convertBatch()">
+        <svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 4h12v9a1 1 0 01-1 1H3a1 1 0 01-1-1V4zm3-3h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Convertir carpeta
+      </button>
+
+      <div id="batch-results"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL: Preview -->
+  <div class="panel">
+    <div class="panel-title">Vista previa</div>
+
+    <div id="preview-wrapper">
+      <div id="preview-toolbar">
+        <span class="label" id="preview-label">Sin archivo convertido</span>
+
+        <div class="view-toggle">
+          <button class="view-btn active" id="btn-raw" onclick="setView('raw')">Raw</button>
+          <button class="view-btn" id="btn-rendered" onclick="setView('rendered')">Preview</button>
+        </div>
+
+        <button class="btn btn-success" id="download-btn" style="display:none" onclick="downloadFile()">
+          <svg width="15" height="15" fill="none" viewBox="0 0 15 15"><path d="M7.5 10.5V1.5m0 9l-3-3m3 3l3-3M1.5 13.5h12" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Descargar .md
+        </button>
+      </div>
+
+      <div id="preview-area">
+        <div class="empty-state" id="empty-state">
+          <svg width="48" height="48" fill="none" viewBox="0 0 48 48" opacity="0.4">
+            <rect x="8" y="4" width="32" height="40" rx="4" stroke="#e2e8f0" stroke-width="2"/>
+            <path d="M16 14h16M16 20h16M16 26h10" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>El Markdown convertido aparecerá aquí</span>
+        </div>
+        <textarea id="raw-view" style="display:none" readonly></textarea>
+        <div id="rendered-view"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let selectedFiles = [];
+  let currentFilename = null;
+  let currentMarkdown = null;
+
+  // ── Tab switching ─────────────────────────────────────────────
+  function switchTab(tab) {
+    const isSingle = tab === 'single';
+    document.getElementById('single-section').style.display = isSingle ? 'block' : 'none';
+    document.getElementById('batch-section').style.display = isSingle ? 'none' : 'flex';
+    document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === (isSingle ? 0 : 1)));
+  }
+
+  // ── Drag & Drop ───────────────────────────────────────────────
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    addFiles(Array.from(e.dataTransfer.files));
+  });
+
+  fileInput.addEventListener('change', () => addFiles(Array.from(fileInput.files)));
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+  }
+
+  function addFiles(files) {
+    files.forEach(f => {
+      if (!selectedFiles.find(s => s.name === f.name && s.size === f.size)) selectedFiles.push(f);
+    });
+    renderFileList();
+  }
+
+  function removeFile(index) {
+    selectedFiles.splice(index, 1);
+    renderFileList();
+  }
+
+  function renderFileList() {
+    const list = document.getElementById('file-list');
+    list.innerHTML = '';
+    selectedFiles.forEach((f, i) => {
+      const div = document.createElement('div');
+      div.className = 'file-item';
+      div.innerHTML = `
+        <svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M4 2h6l4 4v8a1 1 0 01-1 1H4a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="#6c63ff" stroke-width="1.5"/><path d="M10 2v4h4" stroke="#6c63ff" stroke-width="1.5"/></svg>
+        <span class="file-name">${f.name}</span>
+        <span class="file-size">${formatSize(f.size)}</span>
+        <button class="remove-btn" onclick="removeFile(${i})" title="Quitar">✕</button>`;
+      list.appendChild(div);
+    });
+    document.getElementById('convert-btn').disabled = selectedFiles.length === 0;
+  }
+
+  // ── Single conversion ─────────────────────────────────────────
+  async function convertFiles() {
+    if (selectedFiles.length === 0) return;
+
+    const btn = document.getElementById('convert-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<div class="spinner"></div> Convirtiendo…';
+
+    const progressWrap = document.getElementById('progress-bar-wrap');
+    const progressBar = document.getElementById('progress-bar');
+    progressWrap.style.display = 'block';
+
+    setStatus('', '');
+
+    const total = selectedFiles.length;
+    let lastContent = null;
+    let lastFilename = null;
+    let errors = [];
+
+    for (let i = 0; i < total; i++) {
+      progressBar.style.width = `${Math.round(((i) / total) * 100)}%`;
+      const file = selectedFiles[i];
+      const form = new FormData();
+      form.append('file', file);
+
+      try {
+        const res = await fetch('/convert', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Error desconocido');
+        lastContent = data.markdown;
+        lastFilename = data.filename;
+      } catch (e) {
+        errors.push(`${file.name}: ${e.message}`);
+      }
+    }
+
+    progressBar.style.width = '100%';
+    setTimeout(() => { progressWrap.style.display = 'none'; progressBar.style.width = '0%'; }, 600);
+
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 8h12M10 4l4 4-4 4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Convertir`;
+
+    if (errors.length) {
+      setStatus('error', errors.join('\n'));
+    } else {
+      setStatus('success', `${total} archivo(s) convertido(s) correctamente`);
+    }
+
+    if (lastContent) {
+      showPreview(lastContent, lastFilename);
+    }
+  }
+
+  function setStatus(type, msg) {
+    const el = document.getElementById('status');
+    if (!type) { el.style.display = 'none'; return; }
+    el.className = type;
+    el.textContent = msg;
+  }
+
+  // ── Batch conversion ──────────────────────────────────────────
+  async function convertBatch() {
+    const folder = document.getElementById('batch-folder').value.trim();
+    if (!folder) return;
+
+    const statusEl = document.getElementById('status-batch');
+    statusEl.className = '';
+    statusEl.style.display = 'none';
+    document.getElementById('batch-results').innerHTML = '';
+
+    const form = new FormData();
+    form.append('folder_path', folder);
+
+    statusEl.className = 'success';
+    statusEl.style.display = 'flex';
+    statusEl.innerHTML = '<div class="spinner"></div>&nbsp;Procesando…';
+
+    try {
+      const res = await fetch('/convert-batch', { method: 'POST', body: form });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.detail || 'Error en servidor');
+
+      statusEl.textContent = `${data.results.filter(r => r.success).length}/${data.total} archivos convertidos`;
+
+      const container = document.getElementById('batch-results');
+      data.results.forEach(r => {
+        const div = document.createElement('div');
+        div.className = 'result-item';
+        if (r.success) {
+          div.innerHTML = `
+            <span class="badge badge-ok">OK</span>
+            <span class="ri-name" title="${r.source}">${r.filename}</span>
+            <button class="btn btn-outline" style="padding:0.25rem 0.6rem;font-size:0.8rem" onclick='showPreview(${JSON.stringify(r.markdown)}, ${JSON.stringify(r.filename)})'>Ver</button>
+            <a href="/download/${encodeURIComponent(r.filename)}" download class="btn btn-success" style="padding:0.25rem 0.6rem;font-size:0.8rem;text-decoration:none">↓</a>`;
+        } else {
+          div.innerHTML = `
+            <span class="badge badge-err">Error</span>
+            <span class="ri-name" title="${r.source}">${r.source.split('/').pop()}</span>
+            <span style="color:var(--muted);font-size:0.8rem">${r.error}</span>`;
+        }
+        container.appendChild(div);
+      });
+
+      // Show last successful in preview
+      const last = [...data.results].reverse().find(r => r.success);
+      if (last) showPreview(last.markdown, last.filename);
+
+    } catch (e) {
+      statusEl.className = 'error';
+      statusEl.textContent = e.message;
+    }
+  }
+
+  // ── Preview ───────────────────────────────────────────────────
+  function showPreview(markdown, filename) {
+    currentMarkdown = markdown;
+    currentFilename = filename;
+
+    document.getElementById('empty-state').style.display = 'none';
+    document.getElementById('preview-label').textContent = filename;
+    document.getElementById('download-btn').style.display = 'inline-flex';
+
+    setView(document.getElementById('btn-raw').classList.contains('active') ? 'raw' : 'rendered');
+    document.getElementById('raw-view').value = markdown;
+    renderMarkdown(markdown);
+  }
+
+  function setView(v) {
+    const raw = document.getElementById('raw-view');
+    const rendered = document.getElementById('rendered-view');
+    const btnRaw = document.getElementById('btn-raw');
+    const btnRendered = document.getElementById('btn-rendered');
+
+    if (v === 'raw') {
+      raw.style.display = 'block';
+      rendered.style.display = 'none';
+      btnRaw.classList.add('active');
+      btnRendered.classList.remove('active');
+    } else {
+      raw.style.display = 'none';
+      rendered.style.display = 'block';
+      btnRaw.classList.remove('active');
+      btnRendered.classList.add('active');
+      if (currentMarkdown) renderMarkdown(currentMarkdown);
+    }
+  }
+
+  function renderMarkdown(md) {
+    // Simple markdown renderer (no external libs)
+    let html = md
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      // Frontmatter block
+      .replace(/^---\n([\s\S]*?)\n---\n/m, '<pre style="opacity:0.6;font-size:0.8em">---\n$1\n---</pre>\n')
+      // Headings
+      .replace(/^#{6} (.+)$/gm, '<h6>$1</h6>')
+      .replace(/^#{5} (.+)$/gm, '<h5>$1</h5>')
+      .replace(/^#{4} (.+)$/gm, '<h4>$1</h4>')
+      .replace(/^#{3} (.+)$/gm, '<h3>$1</h3>')
+      .replace(/^#{2} (.+)$/gm, '<h2>$1</h2>')
+      .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+      // Code blocks
+      .replace(/```[\w]*\n([\s\S]*?)```/gm, '<pre><code>$1</code></pre>')
+      // Inline code
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      // Bold/italic
+      .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      // Horizontal rule
+      .replace(/^---$/gm, '<hr/>')
+      // Blockquote
+      .replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>')
+      // Unordered lists
+      .replace(/^\- (.+)$/gm, '<li>$1</li>')
+      .replace(/(<li>.*<\/li>)(\n<li>)/g, '$1$2')
+      // Ordered lists
+      .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
+      // Links
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>')
+      // Paragraphs
+      .replace(/\n\n([^<\n].*)/g, '\n\n<p>$1</p>');
+
+    document.getElementById('rendered-view').innerHTML = html;
+  }
+
+  function downloadFile() {
+    if (!currentFilename) return;
+    window.location.href = `/download/${encodeURIComponent(currentFilename)}`;
+  }
+</script>
+</body>
+</html>

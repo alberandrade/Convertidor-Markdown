@@ -1,0 +1,18 @@
+# Entorno virtual
+.venv/
+venv/
+
+# Archivos generados / salida
+output/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Sistema
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
